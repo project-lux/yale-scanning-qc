@@ -6,13 +6,6 @@
       "runtimeExecutable": "uv",
       "runtimeArgs": ["run", "yale-qc", "serve", "-p", "5057"],
       "port": 5057
-    },
-    {
-      "name": "qc-app-spark",
-      "runtimeExecutable": "ssh",
-      "runtimeArgs": ["-N", "-o", "ExitOnForwardFailure=yes", "-o", "ServerAliveInterval=30",
-                      "-L", "5058:127.0.0.1:8080", "qc_user@10.74.82.14"],
-      "port": 5058
     }
   ]
 }

@@ -190,3 +190,6 @@ data/qc.db*
 models/registry/
 data/datasets/
 runs/feedback/
+
+# Slide decks are kept locally, not in the public repo
+presentation/
