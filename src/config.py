@@ -176,6 +176,25 @@ DEFAULT_SETTINGS = {
     # app's own store and kept as training data. Set to 1 to also keep the
     # ones where annotator and model agreed.
     "preserve_agreements": "0",
+    # Slurm cluster (see src/cluster.py). Training is submitted as a Slurm
+    # job over SSH when enabled. No password is ever stored: it is typed in
+    # the app when the connection needs to be (re)opened.
+    "cluster_enabled": "0",
+    "cluster_mode": "alias",            # alias (~/.ssh/config) | manual
+    "cluster_alias": "",
+    "cluster_host": "",
+    "cluster_user": "",
+    "cluster_port": "22",
+    "cluster_workdir": "~/yale-qc-slurm",
+    "cluster_partition": "",
+    "cluster_account": "",
+    "cluster_gres": "gpu:1",
+    "cluster_time": "02:00:00",
+    "cluster_cpus": "8",
+    "cluster_mem": "32G",
+    "cluster_sbatch_extra": "",         # one sbatch option per line
+    "cluster_setup": "",                # shell lines run before Python
+    "cluster_python": "",               # blank = app-managed venv
 }
 
 # QC subdirectory names (created under watched directory)

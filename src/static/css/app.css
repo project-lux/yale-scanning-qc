@@ -589,3 +589,52 @@ a.btn { text-decoration: none; display: inline-block; }
   background: #f8f9fb; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px;
   white-space: pre; tab-size: 4;
 }
+
+/* ---------- Slurm cluster: status chip, login dialog, settings ---------- */
+
+.clusterchip {
+  margin-left: auto; display: inline-flex; align-items: center; gap: 7px;
+  font: inherit; font-size: 13px; color: #fff; cursor: pointer;
+  background: rgba(255, 255, 255, .12); border: 1px solid rgba(255, 255, 255, .25);
+  border-radius: 999px; padding: 4px 12px;
+}
+.clusterchip[hidden] { display: none; }
+.clusterchip:hover { background: rgba(255, 255, 255, .2); }
+.clusterchip::before {
+  content: ""; width: 8px; height: 8px; border-radius: 50%; background: #5fd39a;
+}
+.clusterchip.off { background: #fdf3e2; color: #6b4607; border-color: #ecd9ae; }
+.clusterchip.off::before { background: #d08a12; }
+
+dialog.qcdialog {
+  border: 1px solid var(--line); border-radius: var(--radius); padding: 0;
+  width: min(440px, 92vw); color: var(--ink); background: var(--panel);
+  box-shadow: 0 12px 40px rgba(16, 24, 40, .3);
+}
+dialog.qcdialog::backdrop { background: rgba(16, 24, 40, .45); }
+.qcdialog form { padding: 20px; }
+.qcdialog h2 { margin: 0 0 4px; font-size: 17px; }
+.qcdialog .sub { margin: 0 0 6px; }
+.qcdialog .input { width: 100%; }
+.qcdialog .dlgerr {
+  margin-top: 12px; padding: 8px 10px; border-radius: 8px; font-size: 13px;
+  background: var(--bad-soft); color: #7a1710; border: 1px solid #f0c8c3;
+}
+.qcdialog .dlgactions {
+  display: flex; align-items: center; gap: 10px; margin-top: 18px;
+}
+.qcdialog .dlgactions .grow { flex: 1; }
+
+.cluster-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 0 16px;
+}
+.cluster-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.cluster-row label.pick { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
+.cluster-status {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 10px;
+  margin-top: 14px; padding: 10px 12px; border-radius: 8px;
+  background: var(--bg); border: 1px solid var(--line);
+}
+.cluster-status .grow { flex: 1; }
+textarea.input { width: 100%; min-height: 62px; font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; }

@@ -25,7 +25,7 @@ IDLE_TIMEOUT = 15 * 60
 @bp.get("/state")
 def state():
     """One-shot snapshot: is a run active, and what does the store hold."""
-    from .. import remote
+    from .. import cluster, remote
 
     return jsonify({
         "running": retrain.is_running(),
@@ -33,6 +33,7 @@ def state():
         "datasets": {r: retrain.dataset_summary(r) for r in MODEL_ROLES},
         "active_models": {r: db.get_active_model(r) for r in MODEL_ROLES},
         "remote": remote.status(),
+        "cluster": cluster.status(),
     })
 
 
@@ -96,6 +97,11 @@ def start():
         return jsonify({"error": f"Unknown role '{role}'"}), 400
     if retrain.is_running():
         return jsonify({"error": "A training run is already in progress"}), 409
+
+    from .. import cluster
+    if cluster.enabled() and not cluster.check():
+        return jsonify({"error": "The Slurm cluster is not connected — log in first",
+                        "needs_cluster_login": True}), 409
 
     settings = db.get_settings()
     try:

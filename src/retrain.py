@@ -328,6 +328,25 @@ def _remote():
     return None
 
 
+def _slurm():
+    """
+    Return the Slurm cluster client when that backend is switched on in
+    Settings. It takes precedence over the GPU box, and there is no silent
+    fallback: a closed connection is an error the user fixes by logging in.
+    """
+    from . import cluster
+    if not cluster.enabled():
+        return None
+    if not cluster.check():
+        try:
+            cluster.connect()   # keys / agent only
+        except cluster.ClusterError:
+            raise RuntimeError(
+                "The Slurm cluster is not connected — log in under "
+                "Settings → Slurm cluster, then start the run again.")
+    return cluster
+
+
 def _deploy_to_remote(role: str, record: dict) -> None:
     """Push a newly-activated model to the remote inference cache (best effort)."""
     from . import remote
@@ -384,17 +403,40 @@ def train(role: str, epochs: int = 50, auto_activate: bool = True,
         ds_dir = materialize_dataset(dataset_id)
         version = db.next_model_version(role)
         weights, base_name = _base_weights(role)
-        remote = _remote()
+        slurm = _slurm()
+        remote = None if slurm else _remote()
 
         metrics = {"dataset": ds_info, "epochs": epochs, "dataset_version": ds["version"]}
-        where = "remote" if (remote and remote.training_enabled()) else "local"
+        where = "slurm" if slurm else (
+            "remote" if (remote and remote.training_enabled()) else "local")
         progress = {"role": role, "version": version, "dataset": ds["version"],
                     "epochs": epochs, "status": "training", "where": where,
                     "counts": ds_info["counts"], "run_id": run_id,
                     "started_at": db.utcnow(), "epoch": 0, "history": []}
         print(f"[retrain] {version} from {ds['version']} ({where}): {ds_info['counts']}")
 
-        if where == "remote":
+        job_params = {"role": role, "version": version,
+                      "classes": _role_classes(role, _examples(role)),
+                      "epochs": epochs, "imgsz": 640}
+        if where == "slurm":
+            def _scb(st):
+                # Queue state first, then the job's own per-epoch history.
+                upd = {"status": st.get("status") or "training",
+                       "needs_login": bool(st.get("needs_login"))}
+                for k in ("slurm_job", "slurm_state", "node", "gpu"):
+                    if st.get(k):
+                        upd[k] = st[k]
+                if st.get("epoch") is not None:
+                    upd["epoch"] = st["epoch"]
+                if st.get("epochs"):
+                    upd["epochs"] = st["epochs"]
+                if st.get("history"):
+                    upd["history"] = st["history"]
+                progress.update(upd)
+            best, remote_metrics = slurm.train_slurm(
+                ds_dir, Path(weights), job_params, progress_cb=_scb)
+            metrics.update(remote_metrics)
+        elif where == "remote":
             def _cb(st):
                 # Mirror the box's per-epoch history so the live view can
                 # chart loss/accuracy while the run is still going.
@@ -405,10 +447,7 @@ def train(role: str, epochs: int = 50, auto_activate: bool = True,
                     history=st.get("history") or [],
                 )
             best, remote_metrics = remote.train_remote(
-                ds_dir, Path(weights),
-                {"role": role, "version": version, "classes": _role_classes(role, _examples(role)),
-                 "epochs": epochs, "imgsz": 640},
-                progress_cb=_cb,
+                ds_dir, Path(weights), job_params, progress_cb=_cb,
             )
             metrics.update(remote_metrics)
         else:

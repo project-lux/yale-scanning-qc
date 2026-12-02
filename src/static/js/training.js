@@ -107,7 +107,18 @@
     // Ultralytics fires a final fit callback past the requested count.
     const ep = eps ? Math.min(p.epoch || 0, eps) : (p.epoch || 0);
     $('runEpoch').textContent = eps ? `epoch ${ep}/${eps}` : `epoch ${ep}`;
-    $('runWhere').textContent = p.where === 'remote' ? 'GPU box' : (p.where || '—');
+    $('runWhere').textContent = p.where === 'remote' ? 'GPU box'
+      : p.where === 'slurm'
+        ? `Slurm${p.slurm_job ? ` job ${p.slurm_job}` : ''}${p.node ? ` · ${p.node}` : ''}`
+        : (p.where || '—');
+    // The job keeps running on the cluster; we only need the login back
+    // to keep following it.
+    if (p.needs_login && !state.loginAsked) {
+      state.loginAsked = true;
+      QC.cluster.ensure();
+    } else if (!p.needs_login) {
+      state.loginAsked = false;
+    }
     $('runBar').style.width = eps ? `${Math.round((ep / eps) * 100)}%` : '0%';
     $('runSpin').style.visibility = running ? 'visible' : 'hidden';
 
@@ -139,7 +150,10 @@
       loadRuns();
       loadModels();
     });
-    es.addEventListener('timeout', () => { es.close(); state.es = null; });
+    es.addEventListener('timeout', () => {
+      // A queued Slurm job can outlast one stream; pick it back up.
+      es.close(); state.es = null; loadState();
+    });
     es.onerror = () => {
       // EventSource retries on its own; only stop if the run is over.
       if (!state.es) return;
@@ -152,11 +166,22 @@
     try {
       const d = await get('/api/training/state');
       const r = d.remote || {};
-      $('gpubar').innerHTML = [
-        r.reachable
+      const c = d.cluster || {};
+      const slurm = c.enabled && c.configured;
+      state.slurm = slurm;
+      $('trainSub').textContent = slurm
+        ? `Submitted as a Slurm job on ${c.target}; progress streams here live.`
+        : 'Runs on the GPU box; progress streams here live.';
+      const where = slurm
+        ? (c.connected
+          ? `<span class="chip good">Slurm · ${esc(c.target)} connected</span>`
+          : `<span class="chip warn">Slurm · ${esc(c.target)} — log in to train</span>`)
+        : (r.reachable
           ? `<span class="chip good">GPU box up${r.gpu ? ` · ${esc(r.gpu)}` : ''}</span>`
-          : '<span class="chip warn">GPU box unreachable — training will run locally</span>',
-        r.cuda ? '<span class="chip">CUDA</span>' : '',
+          : '<span class="chip warn">GPU box unreachable — training will run locally</span>');
+      $('gpubar').innerHTML = [
+        where,
+        !slurm && r.cuda ? '<span class="chip">CUDA</span>' : '',
         ...Object.entries(d.active_models || {}).map(([role, m]) =>
           `<span class="chip">${esc(role)}: <b>${esc(m ? m.version : 'none')}</b></span>`),
         ...Object.entries(d.datasets || {}).map(([role, s]) =>
@@ -276,8 +301,13 @@
   $('startBtn').addEventListener('click', async () => {
     const epochs = Number($('epochs').value) || 50;
     if (!confirm(`Train a new ${state.role} model for ${epochs} epochs?\n\n`
-      + 'A fresh dataset version is built first, then the run goes to the GPU box.')) return;
+      + 'A fresh dataset version is built first, then the run goes to '
+      + `${state.slurm ? 'the Slurm cluster' : 'the GPU box'}.`)) return;
     try {
+      if (!(await QC.cluster.ensure())) {
+        toast('Log in to the Slurm cluster to start training', true);
+        return;
+      }
       await post('/api/training/start', { role: state.role, epochs });
       $('startBtn').disabled = true;
       toast('Training started');
@@ -292,6 +322,12 @@
   });
 
   window.addEventListener('beforeunload', () => { if (state.es) state.es.close(); });
+
+  let wasConnected = null;
+  QC.cluster.onChange((st) => {
+    if (wasConnected !== null && wasConnected !== st.connected) loadState();
+    wasConnected = st.connected;
+  });
 
   loadState();
   loadRuns();
