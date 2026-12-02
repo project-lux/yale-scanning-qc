@@ -75,8 +75,7 @@ Scheduler). It exposes the app on the LAN at
 `http://<server-ip>:5000`. The access URL is written to
 `logs\server-url.txt` after each boot.
 
-When Ja'nya signs in (default credentials in `.env`:
-`admin` / `Voynichisabook`) and points the app at
+When Ja'nya signs in (with the credentials set in `.env`) and points the app at
 `Y:\AI Project`, two things happen:
 
 - A **background directory watcher** polls the folder every few
