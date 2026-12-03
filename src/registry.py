@@ -44,17 +44,66 @@ def register_version(role: str, weights_src: Path, base_model: str = "",
     return db.get_model(model_id)
 
 
+def _seed_from_hub(role: str) -> bool:
+    """Register the shared starter model for *role*; False when unavailable."""
+    from . import hub
+    got = hub.fetch_starter(role)
+    if got is None:
+        return False
+    path, entry = got
+    metrics = dict(entry.get("metrics") or {})
+    metrics["starter"] = {"repo": hub.HF_REPO_ID, "file": entry["file"],
+                          "source_version": entry.get("source_version", "")}
+    record = register_version(
+        role, path, base_model=f"starter ({entry.get('source_version', 'shared')})",
+        metrics=metrics,
+        notes=f"Starter model downloaded from huggingface.co/{hub.HF_REPO_ID}. "
+              "Retrain from feedback to adapt it to your scans.",
+    )
+    print(f"[registry] {record['version']} seeded from the shared starter model")
+    return True
+
+
+def _restore_missing_starters() -> None:
+    """Re-download a starter whose weights file has gone missing on disk."""
+    import json
+
+    from . import hub
+    for record in db.list_models():
+        if Path(record["path"]).exists():
+            continue
+        try:
+            starter = json.loads(record["metrics"] or "{}").get("starter")
+        except ValueError:
+            starter = None
+        if not starter:
+            continue
+        got = hub.fetch_starter(record["role"])
+        if got and got[1].get("source_version") == starter.get("source_version"):
+            store_weights(record["role"], record["version"], got[0])
+            print(f"[registry] restored {record['version']} from the shared starter model")
+
+
 def seed_registry() -> None:
     """
     Ensure each role has at least one registered version.
 
-    - badscan: seeded from the yolo26 nano classification base weights.
-      Untrained on the QC task, so the pipeline reports 'unknown' until
-      the first feedback retrain produces a real binary model.
-    - pagetype: seeded from the copied gemini-yolo yolo11n.pt (a stock
-      COCO detector — also 'unknown' until a page-type model is trained).
+    A role with no versions is seeded with the shared starter model from
+    HuggingFace (see src/hub.py), so a new install starts with models that
+    already work. When that cannot be reached, it falls back to:
+
+    - badscan: the yolo26 nano classification base weights. Untrained on
+      the QC task, so the pipeline reports 'unknown' until the first
+      feedback retrain produces a real binary model.
+    - pagetype: a local yolo11n.pt if one is present (a stock COCO
+      detector — also 'unknown' until a page-type model is trained).
     """
-    if not db.list_models("badscan"):
+    try:
+        _restore_missing_starters()
+    except Exception as e:
+        print(f"[registry] could not check starter models: {e}")
+
+    if not db.list_models("badscan") and not _seed_from_hub("badscan"):
         base = PROJECT_ROOT / BADSCAN_BASE_WEIGHTS
         if base.exists():
             register_version(
@@ -64,7 +113,7 @@ def seed_registry() -> None:
                       "bad_scan/no_bad_scan classifier.",
             )
 
-    if not db.list_models("pagetype"):
+    if not db.list_models("pagetype") and not _seed_from_hub("pagetype"):
         if PAGETYPE_SEED_WEIGHTS.exists():
             register_version(
                 "pagetype", PAGETYPE_SEED_WEIGHTS,

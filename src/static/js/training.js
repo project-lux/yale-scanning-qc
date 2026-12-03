@@ -217,21 +217,40 @@
 
   async function loadModels() {
     try {
+      if (!state.hub) {
+        try { state.hub = await get('/api/hub/status'); } catch { state.hub = {}; }
+      }
       const { models } = await get('/api/training/models');
       $('modelsTable').querySelector('tbody').innerHTML = (models || []).map((m) => {
-        let acc = '—', ds = '—';
+        let acc = '—', ds = '—', hf = null, starter = null;
         try {
           const mm = JSON.parse(m.metrics || '{}');
           if (typeof mm.top1_accuracy === 'number') acc = `${(mm.top1_accuracy * 100).toFixed(1)}%`;
           ds = mm.dataset_version || '—';
+          hf = mm.hf || null;
+          starter = mm.starter || null;
         } catch { /* seed rows have no metrics */ }
+        const linked = (state.hub.repos || {})[m.role];
+        // Saved already: link to it. Otherwise offer to save when a
+        // repository is linked for this role, or point at Settings.
+        const saved = hf
+          ? `<a href="${esc(hf.url)}" target="_blank" rel="noopener"
+               title="Saved ${esc((hf.pushed_at || '').slice(0, 10))}">${esc(hf.repo)}</a> `
+          : (starter ? `<span class="hint" style="display:inline">starter from
+               <a href="https://huggingface.co/${esc(starter.repo)}" target="_blank"
+                  rel="noopener">${esc(starter.repo)}</a></span> ` : '');
+        const pushBtn = linked
+          ? `<button class="btn sm" data-push="${m.id}" data-version="${esc(m.version)}"
+               data-repo="${esc(linked)}">${hf && hf.repo === linked ? 'Save again' : 'Save'}</button>`
+          : (hf || starter ? '' : '<a class="hint" href="/settings#huggingface">Link a repository</a>');
         return `<tr>
           <td><b>${esc(m.version)}</b>${m.is_active ? ' <span class="tag no_bad_scan">active</span>' : ''}</td>
           <td>${esc(m.role)}</td><td>${esc(ds)}</td><td>${acc}</td>
           <td>${esc((m.created_at || '').slice(0, 10))}</td>
+          <td>${saved}${pushBtn}</td>
           <td>${m.is_active ? '' : `<button class="btn sm" data-activate="${m.id}">Activate</button>`}</td>
         </tr>`;
-      }).join('') || '<tr><td colspan="6" class="empty">No models yet.</td></tr>';
+      }).join('') || '<tr><td colspan="7" class="empty">No models yet.</td></tr>';
     } catch (e) { toast(e.message, true); }
   }
 
@@ -261,6 +280,18 @@
   });
 
   $('modelsTable').addEventListener('click', async (ev) => {
+    const push = ev.target.closest('button[data-push]');
+    if (push) {
+      if (!confirm(`Save ${push.dataset.version} to ${push.dataset.repo} on HuggingFace?`)) return;
+      push.disabled = true;
+      push.textContent = 'Saving…';
+      try {
+        await post(`/api/hub/push/${push.dataset.push}`);
+        toast(`Saved ${push.dataset.version} to ${push.dataset.repo}`);
+      } catch (e) { toast(e.message, true); }
+      loadModels();
+      return;
+    }
     const btn = ev.target.closest('button[data-activate]');
     if (!btn) return;
     try {

@@ -176,6 +176,13 @@ DEFAULT_SETTINGS = {
     # app's own store and kept as training data. Set to 1 to also keep the
     # ones where annotator and model agreed.
     "preserve_agreements": "0",
+    # HuggingFace (see src/hub.py). Each role can be linked to a repo
+    # ("owner/name") where registered versions are saved. The access token
+    # is not a setting: it comes from HF_TOKEN or the machine's HF login.
+    "hf_repo_badscan": "",
+    "hf_repo_pagetype": "",
+    "hf_private": "1",                  # create linked repos as private
+    "hf_auto_push": "0",                # save every newly trained version
     # Slurm cluster (see src/cluster.py). Training is submitted as a Slurm
     # job over SSH when enabled. No password is ever stored: it is typed in
     # the app when the connection needs to be (re)opened.

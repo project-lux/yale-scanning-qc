@@ -104,6 +104,10 @@ Examples:
 
     subparsers.add_parser("models", help="List registered model versions")
 
+    subparsers.add_parser(
+        "publish-starters",
+        help="Maintainers: publish the active models as the shared starter models")
+
     am_parser = subparsers.add_parser("activate-model", help="Activate a model version")
     am_parser.add_argument("model_id", type=int)
 
@@ -235,6 +239,15 @@ Examples:
         from . import train_server
         _sys.argv = ["train-server", "--host", args.host, "--port", str(args.port)]
         train_server.main()
+
+    elif args.command == "publish-starters":
+        from . import db, hub
+
+        db.init_db()
+        out = hub.publish_starters()
+        for role, entry in out["manifest"]["models"].items():
+            print(f"  {role}: {entry['source_version']} -> {entry['file']}")
+        print(f"Published to https://huggingface.co/{out['repo']}")
 
     elif args.command == "models":
         from . import db, registry

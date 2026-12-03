@@ -12,6 +12,7 @@ verdict into training data for the next model version.
 - [Using the app](#using-the-app)
 - [Command line](#command-line)
 - [Training on a GPU](#training-on-a-gpu)
+- [Saving models to HuggingFace](#saving-models-to-huggingface)
 - [Windows scanning workstation](#windows-scanning-workstation)
 - [Moving scans to the share](#moving-scans-to-the-share)
 - [Project layout](#project-layout)
@@ -89,6 +90,12 @@ uv run yale-qc serve
 Then open <http://127.0.0.1:5000> and sign in with the credentials from your
 `.env`.
 
+On first launch the app downloads two starter models (about 9 MB) from
+[yale-cultural-heritage/yale-scanning-qc](https://huggingface.co/yale-cultural-heritage/yale-scanning-qc)
+on HuggingFace, so it can flag bad scans and label page types straight away.
+No HuggingFace account is needed for this. Without a network connection it
+falls back to untrained base weights until you train a model.
+
 Useful variations:
 
 | Goal | Command |
@@ -157,6 +164,28 @@ opens itself. Configure it with the `SPARK_*` and `TRAIN_SERVER_*` values in
 `.env`. See [trainer/README.md](trainer/README.md) for deployment.
 
 If both are configured, the Slurm cluster is used for training.
+
+## Saving models to HuggingFace
+
+As reviewers correct the models, each install trains its own improved
+versions. To keep them off the machine, link a HuggingFace repository to each
+model in **Settings → HuggingFace**:
+
+1. Paste an access token with write permission (create one at
+   <https://huggingface.co/settings/tokens>) and click **Connect**. The token
+   is stored as the machine's HuggingFace login, the same place
+   `hf auth login` puts it, and not in the app's database. Setting `HF_TOKEN`
+   in the environment works too.
+2. Enter a repository (`owner/name`) for the bad-scan model and one for the
+   page-type model. A repository is created on first save, private by default.
+3. On the **Training** page, click **Save** next to any model version. Or tick
+   **Save every newly trained version automatically** in Settings.
+
+Each save uploads `model.pt` and a `model.json` description, and tags the
+commit with the version name.
+
+Maintainers can refresh the shared starter models from the currently active
+versions with `uv run yale-qc publish-starters`.
 
 ## Windows scanning workstation
 

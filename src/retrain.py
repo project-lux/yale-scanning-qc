@@ -476,6 +476,8 @@ def train(role: str, epochs: int = 50, auto_activate: bool = True,
             _deploy_to_remote(role, record)
 
         db.finish_training_run(run_id, "done", model_id=record["id"])
+        from . import hub
+        hub.auto_push(record)
         progress = {}
         print(f"[retrain] registered {record['version']} (active={auto_activate})")
         return record

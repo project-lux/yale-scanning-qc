@@ -79,7 +79,8 @@
         </section>`).join('');
 
       const rest = Object.keys(current)
-        .filter((k) => !grouped.has(k) && !k.startsWith('cluster_')).sort();
+        .filter((k) => !grouped.has(k) && !k.startsWith('cluster_')
+          && !k.startsWith('hf_')).sort();
       if (rest.length) {
         html += `<section class="panel">
           <h2 class="sectionh" style="margin-top:0">Other</h2>
@@ -280,6 +281,96 @@
     } catch (e) { toast(e.message, true); }
   }
 
+  /* ---------------- HuggingFace ---------------- */
+
+  let hf = null;   // { account, repos, private, auto_push, starter_repo }
+  const ROLE_LABELS = { badscan: 'Bad-scan model', pagetype: 'Page-type model' };
+
+  function renderHub() {
+    const a = hf.account || {};
+    const owner = a.user || 'your-name';
+    const account = a.connected
+      ? `<span class="chip good">Signed in as ${esc(a.user)}</span>
+         <span class="hint">${a.source === 'env' ? 'from HF_TOKEN in the environment'
+           : "this machine's HuggingFace login"}</span>
+         <span class="grow"></span>
+         ${a.source === 'env' ? '' : '<button class="btn sm" id="hfLogout">Sign out</button>'}`
+      : `<span class="chip warn">Not signed in</span>
+         <input class="input" id="hfToken" type="password" autocomplete="off"
+                placeholder="Access token with write permission" style="flex:1;min-width:220px">
+         <button class="btn sm primary" id="hfLogin">Connect</button>
+         ${a.error ? `<div class="hint" style="width:100%">${esc(a.error)}</div>` : ''}`;
+
+    $('huggingface').innerHTML = `
+      <h2 class="sectionh" style="margin-top:0">HuggingFace</h2>
+      <p class="hint">A new install downloads its starter models from
+        <a href="https://huggingface.co/${esc(hf.starter_repo)}" target="_blank"
+           rel="noopener">${esc(hf.starter_repo)}</a>. Link a repository of your own to
+        each model below and the versions you train can be saved there from the
+        Training page.</p>
+
+      <div class="cluster-status">${account}</div>
+      ${a.connected ? '' : `<p class="hint" style="margin:6px 0 0">Create a token at
+        <a href="https://huggingface.co/settings/tokens" target="_blank"
+           rel="noopener">huggingface.co/settings/tokens</a>. It is stored as this
+        machine's HuggingFace login, not in the app's database.</p>`}
+
+      <div class="cluster-grid">
+        ${Object.keys(hf.repos).map((role) => `
+          <label class="field block"><span>${esc(ROLE_LABELS[role] || role)} repository</span>
+            <input class="input" style="width:100%" data-hfrepo="${esc(role)}"
+                   value="${esc(hf.repos[role])}" placeholder="${esc(owner)}/qc-${esc(role)}">
+            <span class="hint">owner/name. Created on first save if it does not exist.</span>
+          </label>`).join('')}
+      </div>
+      <div class="cluster-row">
+        <label class="pick"><input type="checkbox" id="hfPrivate" ${hf.private ? 'checked' : ''}>
+          Create new repositories as private</label>
+        <label class="pick"><input type="checkbox" id="hfAuto" ${hf.auto_push ? 'checked' : ''}>
+          Save every newly trained version automatically</label>
+      </div>
+      <div class="cluster-row">
+        <button class="btn primary" id="hfSave">Save HuggingFace settings</button>
+      </div>`;
+
+    $('hfLogin')?.addEventListener('click', async () => {
+      const token = $('hfToken').value.trim();
+      if (!token) { $('hfToken').focus(); return; }
+      $('hfLogin').disabled = true;
+      try {
+        hf = await post('/api/hub/login', { token });
+        toast(`Signed in to HuggingFace as ${hf.account.user}`);
+        renderHub();
+      } catch (e) { toast(e.message, true); $('hfLogin').disabled = false; }
+    });
+    $('hfLogout')?.addEventListener('click', async () => {
+      if (!confirm('Sign this machine out of HuggingFace? This also signs out the '
+        + 'hf command-line tool for this user.')) return;
+      try { hf = await post('/api/hub/logout'); renderHub(); } catch (e) { toast(e.message, true); }
+    });
+    $('hfSave').addEventListener('click', async () => {
+      const repos = {};
+      document.querySelectorAll('[data-hfrepo]').forEach((el) => {
+        repos[el.dataset.hfrepo] = el.value.trim();
+      });
+      try {
+        hf = await post('/api/hub/config', {
+          repos, private: $('hfPrivate').checked, auto_push: $('hfAuto').checked,
+        });
+        toast('HuggingFace settings saved');
+        renderHub();
+      } catch (e) { toast(e.message, true); }
+    });
+  }
+
+  async function loadHub() {
+    try {
+      hf = await get('/api/hub/status?refresh=1');
+      renderHub();
+    } catch (e) { toast(e.message, true); }
+  }
+
   load();
   loadCluster();
+  loadHub();
 })();

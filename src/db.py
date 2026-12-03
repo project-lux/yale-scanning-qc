@@ -456,6 +456,20 @@ def register_model(role: str, version: str, path: str, base_model: str = "",
         return model_id
 
 
+def update_model_metrics(model_id: int, updates: dict) -> None:
+    """Merge *updates* into a model's metrics JSON."""
+    with _write_lock, get_db() as db:
+        row = db.execute("SELECT metrics FROM models WHERE id=?", (model_id,)).fetchone()
+        if row is None:
+            return
+        try:
+            metrics = json.loads(row["metrics"] or "{}")
+        except ValueError:
+            metrics = {}
+        metrics.update(updates)
+        db.execute("UPDATE models SET metrics=? WHERE id=?", (json.dumps(metrics), model_id))
+
+
 def activate_model(model_id: int) -> dict | None:
     with _write_lock, get_db() as db:
         row = db.execute("SELECT * FROM models WHERE id=?", (model_id,)).fetchone()
